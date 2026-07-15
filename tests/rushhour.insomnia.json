@@ -1,0 +1,104 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_source": "rushhour.manual",
+  "resources": [
+    {
+      "_id": "wrk_rushhour",
+      "_type": "workspace",
+      "parentId": null,
+      "name": "RushHour",
+      "description": "Smoke tests da API de venda de ingressos. base_url aponta pro load balancer (nginx). Troque pra :8081 ou :8082 pra falar direto com uma instancia.",
+      "scope": "collection"
+    },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "parentId": "wrk_rushhour",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://localhost:8080",
+        "eventId": "REPLACE_WITH_ID_FROM_CREATE"
+      }
+    },
+    {
+      "_id": "req_health",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "1. Health (rode varias vezes, veja o X-Upstream alternar)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/health",
+      "body": {},
+      "headers": [],
+      "metaSortKey": -1000
+    },
+    {
+      "_id": "req_create_event",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "2. Create Event (copie o id da resposta pro environment)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/events",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Final Cup 2026\",\n  \"capacity\": 5\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": -900
+    },
+    {
+      "_id": "req_get_event",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "3. Get Event (disponibilidade)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/events/{{ _.eventId }}",
+      "body": {},
+      "headers": [],
+      "metaSortKey": -800
+    },
+    {
+      "_id": "req_reserve_one",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "4. Reserve 1 (200 Reserved quando o TryReserveAsync estiver pronto)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/events/{{ _.eventId }}/reservations",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"quantity\": 1\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": -700
+    },
+    {
+      "_id": "req_reserve_soldout",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "5. Reserve 99 (deve dar 409 Conflict sold_out)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/events/{{ _.eventId }}/reservations",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"quantity\": 99\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": -600
+    }
+  ]
+}
