@@ -1,0 +1,74 @@
+# Foundation for the ticket-selling system.
+#
+#   lb   (nginx)   -> http://localhost:8080   round-robins to api1/api2
+#   api1           -> http://localhost:8081   one instance, directly addressable
+#   api2           -> http://localhost:8082   another instance, directly addressable
+#   postgres       -> localhost:5432          durable source of truth (shared by both APIs)
+#   redis          -> localhost:6379          cache, reachable but not on the hot path yet
+#
+# Because api1 and api2 now share one PostgreSQL, inventory is consistent across instances:
+# reservations through the load balancer never oversell.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=rushhour
+      - POSTGRES_PASSWORD=rushhour
+      - POSTGRES_DB=rushhour
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rushhour -d rushhour"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - ConnectionStrings__Postgres=Host=postgres;Port=5432;Database=rushhour;Username=rushhour;Password=rushhour
+      - ConnectionStrings__Redis=redis:6379
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  api2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - ConnectionStrings__Postgres=Host=postgres;Port=5432;Database=rushhour;Username=rushhour;Password=rushhour
+      - ConnectionStrings__Redis=redis:6379
+    ports:
+      - "8082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  lb:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api1
+      - api2
+
+volumes:
+  postgres-data:
