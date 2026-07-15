@@ -1,0 +1,35 @@
+# Manual smoke tests. Use with the REST Client (VS Code) or the built-in HTTP client
+# in Visual Studio / Rider. Run them top to bottom.
+#
+# @host points at the load balancer by default. Change it to :8081 or :8082 to talk
+# to a single instance directly.
+
+@host = http://localhost:8080
+
+### Health — run a few times and watch "instance" / X-Upstream flip between api1 and api2
+GET {{host}}/health
+
+### Create an event with a small capacity
+# Copy the "id" from the response into @eventId below.
+POST {{host}}/events
+Content-Type: application/json
+
+{ "name": "Final Cup 2026", "capacity": 5 }
+
+### -----------------------------------------------------------------------------
+@eventId = REPLACE_WITH_ID_FROM_ABOVE
+
+### View availability
+GET {{host}}/events/{{eventId}}
+
+### Reserve one ticket
+POST {{host}}/events/{{eventId}}/reservations
+Content-Type: application/json
+
+{ "quantity": 1 }
+
+### Reserve more than what's left -> 409 Conflict { "error": "sold_out" }
+POST {{host}}/events/{{eventId}}/reservations
+Content-Type: application/json
+
+{ "quantity": 99 }

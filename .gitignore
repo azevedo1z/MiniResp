@@ -1,0 +1,17 @@
+## .NET
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+.vs/
+
+## Rider
+.idea/
+
+## OS
+Thumbs.db
+.DS_Store
+
+contexto_migracao.md
+contexto_experimentacao.md
