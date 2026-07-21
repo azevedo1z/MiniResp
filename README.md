@@ -1,7 +1,7 @@
 # RushHour
 
-A learning sandbox for **system design**: a ticket-selling service for large events, built to
-practice the hard parts: contention over scarce inventory, caching, and load balancing.
+A sandbox for **system design**: a ticket-selling service for large events, built to
+showcase the hard parts: contention over scarce inventory, caching, and load balancing.
 
 This repo is deliberately a **foundation**. The plumbing runs and is
 testable by hand; the interesting decisions are left open as seams to be filled in.
