@@ -1,14 +1,15 @@
 {
   "_type": "export",
   "__export_format": 4,
+  "__export_date": "2026-07-27T00:00:00.000Z",
   "__export_source": "rushhour.manual",
   "resources": [
     {
       "_id": "wrk_rushhour",
       "_type": "workspace",
       "parentId": null,
-      "name": "RushHour",
-      "description": "Smoke tests da API de venda de ingressos. base_url aponta pro load balancer (nginx). Troque pra :8081 ou :8082 pra falar direto com uma instancia.",
+      "name": "RushHour API",
+      "description": "Sandbox de system design: venda de ingressos sem overselling.\n\nFluxo:\n1. Health -> a instancia responde.\n2. Criar evento -> cria e GUARDA o id automaticamente (encadeamento de resposta). Nao precisa copiar nada.\n3. Ver evento -> mostra name/capacity/available.\n4. Reservar -> aperte Send varias vezes: primeiros 200 (Reserved), depois 409 (sold_out). available nunca fica negativo.\n\nSeletor de Environment (topo esq.): Load Balancer :8080, api1 :8081, api2 :8082.\nAVISO: reservas so respondem 200 apos o TryReserveAsync estar implementado; ate la, 500.",
       "scope": "collection"
     },
     {
@@ -17,15 +18,61 @@
       "parentId": "wrk_rushhour",
       "name": "Base Environment",
       "data": {
-        "base_url": "http://localhost:8080",
-        "eventId": "REPLACE_WITH_ID_FROM_CREATE"
-      }
+        "base_url": "http://localhost:8080"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "metaSortKey": 1
+    },
+    {
+      "_id": "env_lb",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "Load Balancer :8080",
+      "data": {
+        "base_url": "http://localhost:8080"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#7d69cb",
+      "metaSortKey": 1
+    },
+    {
+      "_id": "env_api1",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "api1 :8081 (direto)",
+      "data": {
+        "base_url": "http://localhost:8081"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#54a0ff",
+      "metaSortKey": 2
+    },
+    {
+      "_id": "env_api2",
+      "_type": "environment",
+      "parentId": "env_base",
+      "name": "api2 :8082 (direto)",
+      "data": {
+        "base_url": "http://localhost:8082"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#feca57",
+      "metaSortKey": 3
     },
     {
       "_id": "req_health",
       "_type": "request",
       "parentId": "wrk_rushhour",
-      "name": "1. Health (rode varias vezes, veja o X-Upstream alternar)",
+      "name": "1. Health",
+      "description": "Confirma que a instancia esta de pe. Troque o Environment pra bater no LB ou direto em api1/api2.",
       "method": "GET",
       "url": "{{ _.base_url }}/health",
       "body": {},
@@ -36,12 +83,13 @@
       "_id": "req_create_event",
       "_type": "request",
       "parentId": "wrk_rushhour",
-      "name": "2. Create Event (copie o id da resposta pro environment)",
+      "name": "2. Criar evento (guarda o id sozinho)",
+      "description": "201 traz { id, name, capacity } e inicializa available = capacity. Os requests seguintes leem esse id automaticamente. Capacity baixo (5) de proposito pra ver o sold_out rapido.",
       "method": "POST",
       "url": "{{ _.base_url }}/events",
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"name\": \"Final Cup 2026\",\n  \"capacity\": 5\n}"
+        "text": "{\n  \"name\": \"Show do Metallica\",\n  \"capacity\": 5\n}"
       },
       "headers": [
         {
@@ -55,9 +103,10 @@
       "_id": "req_get_event",
       "_type": "request",
       "parentId": "wrk_rushhour",
-      "name": "3. Get Event (disponibilidade)",
+      "name": "3. Ver evento (id automatico)",
+      "description": "Le o id da resposta do 'Criar evento'. Mostra { id, name, capacity, available }. Rode antes/depois de reservar pra ver available cair.",
       "method": "GET",
-      "url": "{{ _.base_url }}/events/{{ _.eventId }}",
+      "url": "{{ _.base_url }}/events/{% response 'body', 'req_create_event', 'b64::JC5pZA==::46b', 'never', 60 %}",
       "body": {},
       "headers": [],
       "metaSortKey": -800
@@ -66,9 +115,10 @@
       "_id": "req_reserve_one",
       "_type": "request",
       "parentId": "wrk_rushhour",
-      "name": "4. Reserve 1 (200 Reserved quando o TryReserveAsync estiver pronto)",
+      "name": "4. Reservar 1 (aperte varias vezes)",
+      "description": "Decrementa o inventario. Aperte Send repetidamente:\n- 200 Reserved -> { eventId, quantity, remaining }\n- 409 sold_out -> quando esgota\n- 404 -> id inexistente\navailable nunca fica negativo. Enquanto TryReserveAsync for stub, retorna 500.",
       "method": "POST",
-      "url": "{{ _.base_url }}/events/{{ _.eventId }}/reservations",
+      "url": "{{ _.base_url }}/events/{% response 'body', 'req_create_event', 'b64::JC5pZA==::46b', 'never', 60 %}/reservations",
       "body": {
         "mimeType": "application/json",
         "text": "{\n  \"quantity\": 1\n}"
@@ -82,12 +132,33 @@
       "metaSortKey": -700
     },
     {
+      "_id": "req_reserve_batch",
+      "_type": "request",
+      "parentId": "wrk_rushhour",
+      "name": "5. Reservar 3 de uma vez (quantity > 1)",
+      "description": "Exercita a condicao available >= quantity do CAS: se restam menos que 3, deve dar 409 sem deixar available negativo.",
+      "method": "POST",
+      "url": "{{ _.base_url }}/events/{% response 'body', 'req_create_event', 'b64::JC5pZA==::46b', 'never', 60 %}/reservations",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"quantity\": 3\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "metaSortKey": -600
+    },
+    {
       "_id": "req_reserve_soldout",
       "_type": "request",
       "parentId": "wrk_rushhour",
-      "name": "5. Reserve 99 (deve dar 409 Conflict sold_out)",
+      "name": "6. Reservar 99 (forca 409 sold_out)",
+      "description": "Pedido maior que a capacidade: deve dar 409 Conflict com { error: 'sold_out', remaining }.",
       "method": "POST",
-      "url": "{{ _.base_url }}/events/{{ _.eventId }}/reservations",
+      "url": "{{ _.base_url }}/events/{% response 'body', 'req_create_event', 'b64::JC5pZA==::46b', 'never', 60 %}/reservations",
       "body": {
         "mimeType": "application/json",
         "text": "{\n  \"quantity\": 99\n}"
@@ -98,7 +169,7 @@
           "value": "application/json"
         }
       ],
-      "metaSortKey": -600
+      "metaSortKey": -500
     }
   ]
 }
