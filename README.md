@@ -38,6 +38,17 @@ docs/adr/              Where design decisions are recorded
 ## Optional
 - **.NET 8 SDK** (only if you want to run the API outside Docker)
 
+## Local setup (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Setup-LocalEnvironment.ps1          # check deps + start the stack
+powershell -ExecutionPolicy Bypass -File .\scripts\Setup-LocalEnvironment.ps1 -SkipUp  # check deps only
+```
+
+The script is idempotent: it checks Docker (Engine + Compose v2), the host ports, and the
+optional .NET 8 SDK, then adds a `rushhour` function to your `$PROFILE`, a `docker compose`
+shortcut usable from any folder (`rushhour ps`, `rushhour logs -f api1`, `rushhour down`).
+
 ## Run everything in Docker (load balancer + 2 instances + Postgres + Redis)
 
 ```powershell
