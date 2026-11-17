@@ -29,22 +29,28 @@ O projeto serve pra praticar, na pele, os temas: **concorrência/race conditions
 
 ### Conceitos já dominados (em conversa, com profundidade)
 - **Race condition** e o padrão "check-then-act" (`if (temIngresso()) update()`) que **fura** mesmo numa máquina só.
-- **CAS (Compare-And-Swap):** gravar condicional + atômico ("só grava se o valor ainda for o que li"); a leitura pode correr solta, a **escrita** detecta a mudança e recua. Ler antes é normal; o que define CAS é o **write condicional**, não evitar o read.
-- **Atomicidade vs. coerência de cache:** coerência de cache (hardware, sempre ligada) garante **visibilidade**, não atomicidade. Atomicidade você **pede** via instrução de CPU (`LOCK CMPXCHG`), alcançada por `Interlocked`/`lock`/`ConcurrentDictionary`.
-- **Thread / processo / núcleo:** os 3 cenários — 1 máquina/1 thread, 1 máquina/N threads (RAM compartilhada → CAS local funciona), N máquinas/N threads (RAM isolada → precisa de porteiro externo).
-- **Onde mora o estoque define o porteiro da atomicidade:** RAM do processo → CPU; linha de banco → row lock do banco (`UPDATE ... WHERE available > 0`); várias máquinas → Redis.
-- **Por que Redis e não só banco:** o banco fica **correto mas lento** sob pico (hot row serializa via lock; cada escrita vai ao disco). Redis = memória compartilhada e rápida. Arquitetura real usa **os dois**: Redis (caminho quente) + banco (durabilidade), com tradeoffs.
-- **CAS é system design?** Sim — controle de concorrência é tópico central de system design. Não é obrigatório em todo projeto; é obrigatório onde há **escrita concorrente disputada** e a correção importa (estoque, dinheiro, reservas, contadores).
+- **CAS (Compare-And-Swap):** gravar condicional + atômico. O que define CAS é o **write condicional**, não evitar o read.
+- **Atomicidade vs. coerência de cache:** coerência garante **visibilidade**, não atomicidade. Atomicidade se **pede** (`Interlocked`, `lock`, `LOCK CMPXCHG`).
+- **Onde mora o estoque define o porteiro da atomicidade:** RAM do processo → CPU; linha de banco → row lock; várias máquinas → banco ou Redis.
+- **Row lock + `READ COMMITTED`:** o `UPDATE` trava a linha até o commit; quem chega depois espera e, ao acordar, **reavalia o `WHERE`** contra o valor commitado. Leitores não esperam (MVCC). O lock é por linha: eventos diferentes não se bloqueiam.
+- **Snapshot por comando:** numa CTE com `UPDATE`, o `SELECT` externo vê o valor de **antes**; o `RETURNING` é a única janela para o valor novo.
+- **`CHECK (available >= 0)`** é o airbag (invariante), o `WHERE` é o freio (decisão).
+- **Caminho quente vs. frio:** no pico, ~90% das requisições são recusas (`409`), que não escrevem nem pegam lock.
+- **Pool de conexões:** connection vs. pool vs. `Maximum Pool Size` vs. `max_connections`. Orçamento: instâncias × pool ≤ `max_connections` do Postgres. Pool cheio = fila na API, não erro.
+- **Medição:** p50/p95/p99 (contenção aparece primeiro na cauda) e **Lei de Little** (latência ≈ concorrência ÷ vazão).
+- **.NET:** stack vs. heap, gerações do GC (custo proporcional aos sobreviventes), LOH, `class`/`record`/`struct`, quando micro-otimizar (Lei de Amdahl).
 
-### Fundação construída e verificada
-- Solução **.NET 8** (`RushHour.slnx` — formato novo, o usuário usa esse mesmo). Build **0 warnings / 0 errors**.
-- API mínima com endpoints: `POST /events`, `GET /events/{id}`, `POST /events/{id}/reservations`, `GET /health`.
-- **Refactor concluído:** saiu o `InMemoryInventoryStore` (confundia papel de banco e cache); entrou **PostgreSQL como fonte da verdade** via **Dapper + Npgsql** (SQL na mão de propósito, pra ver o SQL atômico — não EF Core).
-- `docker-compose.yml` com **postgres + redis + api1 + api2 + nginx** (load balancer).
-- **`TryReserveAsync` revertido para stub** (lança `NotImplementedException`) — é o meu próximo exercício.
+### Fase 1 concluída
+- `TryReserveAsync` implementado em `PostgresInventoryStore`: CTE com `UPDATE` condicional + `SELECT` na tabela base, distinguindo `Reserved` / `SoldOut` / `NotFound` num único round-trip.
+- **ADR 001** (`docs/adr/001-overselling_guard.md`): CAS no SQL.
+- **Correção provada** via load balancer, duas instâncias: 50 × `200`, 450 × `409`, `available = 0`.
+- Infra ajustada a partir das medições: nginx (`worker_processes auto`, `worker_connections 10240`, keepalive com o upstream); `Maximum Pool Size=8` por API; `.gitattributes` com `*.sh text eol=lf`.
+- `tests/load-test.sh`: a carga é disparada pelo **oha** num container na rede do compose (o Git Bash travava no fork com muitos processos). Mostra vazão, p50/p95/p99 e contagem por status.
 
-### NÃO verificado ainda ⚠️
-- O caminho Postgres **nunca rodou de ponta a ponta** — **Docker Desktop não está instalado** na máquina. O usuário **estava instalando** o Docker Desktop (via WSL2) quando paramos.
+### Evidência medida para a Fase 2
+- **Teto da linha quente: ~320 a 465 reservas/s** (~2,1 a 2,5 ms por reserva), independente do tamanho do pool: só uma conexão escreve por vez.
+- 50.000 reservas com 500 simultâneas: **441 req/s, p50 1,08 s, p99 2,87 s** (Little: 500 ÷ 441 ≈ 1,13 s).
+- Recusas (`409`) não pegam lock: p50 ~3 ms.
 
 ---
 
@@ -53,56 +59,54 @@ O projeto serve pra praticar, na pele, os temas: **concorrência/race conditions
 ```
 RushHour/
 ├── RushHour.slnx                  solução (.NET 8 target; SDK 10 também instalado)
-├── docker-compose.yml             postgres + redis + api1(:8081) + api2(:8082) + nginx(:8080)
+├── docker-compose.yml             postgres + redis + api1(:8081) + api2(:8082) + nginx(:8080); pool 8 por API
 ├── Dockerfile                     build multi-stage .NET 8
-├── deploy/nginx.conf              load balancer round-robin (header X-Upstream)
+├── .gitattributes                 *.sh com LF (bash quebra com CRLF)
+├── deploy/nginx.conf              load balancer round-robin (header X-Upstream), tunado para alta concorrência
 ├── tests/requests.http            smoke tests manuais
-├── tests/load-test.sh             teste de concorrência (curl + xargs -P)
-├── docs/adr/                      Architecture Decision Records (a preencher)
-├── README.md                      visão geral + 3 experimentos
+├── tests/load-test.sh             teste de carga (oha em container; vazão, percentis, status)
+├── docs/adr/001-overselling_guard.md
+├── README.md                      visão geral
 └── src/RushHour.Api/
-    ├── Program.cs                 DI: NpgsqlDataSource, stores, DatabaseInitializer; Redis pronto (Fase 2)
-    ├── appsettings.json           ConnectionStrings: Postgres (localhost:5432) e Redis (localhost:6379)
+    ├── Program.cs                 DI: NpgsqlDataSource, stores, DatabaseInitializer; IConnectionMultiplexer registrado, fora do caminho quente
     ├── Domain/Event.cs            record Event(Id, Name, Capacity)
     ├── Abstractions/
     │   ├── IEventCatalog.cs        contrato metadados (Create, Get)
-    │   └── IInventoryStore.cs      contrato estoque (Initialize, GetAvailable, TryReserve) — SEAM principal
+    │   └── IInventoryStore.cs      contrato estoque (Initialize, GetAvailable, TryReserve): SEAM principal
     ├── Infrastructure/
-    │   ├── PostgresEventCatalog.cs       INSERT/SELECT de eventos (PRONTO — encanamento)
-    │   ├── PostgresInventoryStore.cs     Initialize+GetAvailable prontos; TryReserveAsync = STUB (MEU exercício)
-    │   └── DatabaseInitializer.cs        cria schema no boot, com retry (PRONTO)
+    │   ├── PostgresEventCatalog.cs       INSERT/SELECT de eventos
+    │   ├── PostgresInventoryStore.cs     implementação da Fase 1 (CAS relacional)
+    │   └── DatabaseInitializer.cs        cria schema no boot, com retry
     └── Endpoints/
         ├── EventEndpoints.cs              POST /events, GET /events/{id}
         └── ReservationEndpoints.cs        POST /events/{id}/reservations
 ```
-
-**Foco de cada arquivo-chave agora:**
-- `PostgresInventoryStore.cs` → **onde EU vou implementar** o `TryReserveAsync`.
-- `IInventoryStore.cs` → o contrato/seam que não muda quando trocar implementação (ex.: Redis na Fase 2).
 
 ---
 
 ## 4. Decisões e regras definidas
 
 - **Stack:** .NET 8 (target `net8.0`), ASP.NET Core Minimal API.
-- **Acesso a dados:** **Dapper + Npgsql** com **SQL puro** — escolhido de propósito pra manter o `UPDATE` atômico **visível** (EF Core esconderia).
+- **Acesso a dados:** **Dapper + Npgsql** com **SQL puro**, para manter o `UPDATE` atômico **visível**.
 - **Banco:** **PostgreSQL** como fonte da verdade durável, compartilhada por todas as instâncias.
-- **Modelo:** duas tabelas — `events (id, name, capacity)` e `inventory (event_id, available CHECK >= 0)`. Separadas de propósito: na Fase 2, `inventory` é que migra pro Redis.
-- **Padrão anti-overselling (a implementar):** um único `UPDATE inventory SET available = available - @q WHERE event_id = @id AND available >= @q RETURNING available` — CAS relacional. A condição mora **dentro** do write; `RETURNING` devolve o novo valor; **linhas afetadas** distinguem sucesso (1) de esgotado (0). **Nunca** `SELECT` seguido de `UPDATE` separado.
-- **Redis:** está no compose e pronto pra injetar, mas **fora do caminho quente** — é a **Fase 2**, entra só quando o gargalo do banco for **medido**.
-- **Fases:** Fase 1 = banco correto e durável. Fase 2 = Redis na frente por necessidade medida. Depois = holds com TTL, idempotência, fila de espera, pagamento (cada um vira um ADR em `docs/adr/`).
-- **IDE:** ao criar/remover arquivos por fora do VS, fazer **Reload Project** (o disco/compilador estão certos; o Solution Explorer às vezes desatualiza — foi o que causou o susto de "arquivo excluído do projeto").
+- **Modelo:** `events (id, name, capacity)` e `inventory (event_id, available CHECK >= 0)`. Separadas de propósito: na Fase 2, `inventory` é o que migra para o Redis.
+- **Pool:** `Maximum Pool Size=8` por API. Numa linha quente, mais conexões só aumentam a fila no lock. Sem ADR para isso.
+- **Redis:** no compose e registrado no DI, **fora do caminho quente** até a Fase 2.
+- **Fases:** Fase 1 = banco correto e durável (concluída). Fase 2 = Redis na frente, justificado pelo teto medido. Depois = holds com TTL, idempotência, fila de espera, pagamento (cada um vira um ADR).
+- **Idioma:** comentários de código e config do RushHour em **inglês**; conversa em **pt-BR**.
+- **IDE:** ao criar/remover arquivos por fora do VS, fazer **Reload Project**.
 
 ---
 
-## 5. Próximo passo imediato
+## 5. Próximo passo: Fase 2
 
-1. **Terminar a instalação do Docker Desktop** (estava em andamento, via WSL2). Validar com `docker --version` e `docker compose version`.
-2. **Eu subo o stack (é encanamento, mas como demora, quero ver o processo das imagens subindo.):** `docker compose up -d --build` (postgres + redis + 2 APIs + nginx).
-3. **EU implemento o `TryReserveAsync`** em `src/RushHour.Api/Infrastructure/PostgresInventoryStore.cs` — hoje é um stub que lança `NotImplementedException`. Objetivo: decremento atômico condicional que nunca vende a mais, retornando `Reserved` (com remaining), `SoldOut` (com current) ou `NotFound`. **A IA deve me deixar tentar e discutir minha abordagem — não implementar por mim.**
-4. **Provar a Fase 1:** rodar `tests/load-test.sh` através do load balancer (`HOST=http://localhost:8080`) e confirmar que sucessos = capacidade exata, estoque parando em 0, mesmo com tráfego nas duas instâncias compartilhando o Postgres.
-
-> **Erro/pendência atual:** nenhum erro de código (build limpo). O bloqueio é **infra**: Docker ainda não instalado → o caminho Postgres nunca foi executado. Assim que o Docker subir, seguir do passo 2.
+1. **EU decido o desenho Redis + Postgres** e registro no **ADR 002**. Perguntas em aberto:
+   - Se toda reserva aprovada pelo Redis ainda fizer o mesmo `UPDATE inventory` no Postgres, de forma síncrona, qual é o teto?
+   - Se o Postgres não decrementar mais um contador, o que ele grava, e dá para registrar uma reserva sem disputar uma linha?
+   - Se o Redis reiniciar no meio da venda, de onde vem o saldo, e esse valor está certo?
+2. **A IA monta o encanamento:** `RedisInventoryStore` com `InitializeAsync`/`GetAvailableAsync` prontos e `TryReserveAsync` como stub; escolha da implementação por configuração, para medir Postgres e Redis lado a lado; a infra que o desenho exigir.
+3. **EU implemento o `TryReserveAsync` no Redis** (decremento atômico condicional).
+4. **Medir** com o `load-test.sh` e comparar com o teto da Fase 1.
 
 ---
 
@@ -110,12 +114,14 @@ RushHour/
 
 ```powershell
 # tudo no Docker (LB:8080, api1:8081, api2:8082, postgres:5432, redis:6379)
-docker compose up --build
+docker compose up -d --build
 
 # ou API local contra a infra dockerizada
 docker compose up -d postgres redis
 dotnet run --project src/RushHour.Api
+```
 
-# teste de concorrência (Git Bash / WSL)
-HOST=http://localhost:8080 CAPACITY=50 REQUESTS=500 CONCURRENCY=50 bash tests/load-test.sh
+```bash
+# teste de carga (Git Bash; requer Docker e o stack de pé)
+CAPACITY=100000 REQUESTS=50000 CONCURRENCY=500 bash tests/load-test.sh
 ```
