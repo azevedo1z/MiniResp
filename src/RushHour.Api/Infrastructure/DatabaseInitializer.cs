@@ -21,6 +21,16 @@ public sealed class DatabaseInitializer(NpgsqlDataSource dataSource, ILogger<Dat
             event_id  TEXT PRIMARY KEY REFERENCES events (id),
             available INTEGER NOT NULL CHECK (available >= 0)
         );
+
+        -- Phase 2: one row per reserved ticket. The primary key is the overselling guard when Redis
+        -- decides: the same ticket number cannot be recorded twice for an event, and distinct numbers
+        -- never wait on each other's lock.
+        CREATE TABLE IF NOT EXISTS reservations (
+            event_id      TEXT NOT NULL REFERENCES events (id),
+            ticket_number INTEGER NOT NULL CHECK (ticket_number >= 0),
+            reserved_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (event_id, ticket_number)
+        );
         """;
 
     public async Task InitializeAsync(CancellationToken ct = default)

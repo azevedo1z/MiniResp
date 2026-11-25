@@ -92,6 +92,10 @@ RushHour/
 - **Modelo:** `events (id, name, capacity)` e `inventory (event_id, available CHECK >= 0)`. Separadas de propósito: na Fase 2, `inventory` é o que migra para o Redis.
 - **Pool:** `Maximum Pool Size=8` por API. Numa linha quente, mais conexões só aumentam a fila no lock. Sem ADR para isso.
 - **Redis:** no compose e registrado no DI, **fora do caminho quente** até a Fase 2.
+- **Desenho da Fase 2 (sem ADR, decidido em conversa):**
+  - **Síncrona, gravando a reserva:** o Redis decide (script Lua que confere e decrementa); a API faz `INSERT` de uma linha por ingresso no Postgres e só então responde `200`. Cada `INSERT` é uma linha nova, então não há fila no lock. O Postgres continua sendo o registro durável de quem reservou.
+  - **Redis fora do ar = fail closed:** recusa com `503`, nunca vende sem o Redis. Degradar para o Postgres foi descartado: duas fontes decidindo o saldo ao mesmo tempo (partição de rede, volta do Redis com saldo velho) causam overselling.
+  - **AOF ligado** no Redis, sabendo que na configuração usual uma queda ainda pode perder até ~1 s de escritas.
 - **Fases:** Fase 1 = banco correto e durável (concluída). Fase 2 = Redis na frente, justificado pelo teto medido. Depois = holds com TTL, idempotência, fila de espera, pagamento (cada um vira um ADR).
 - **Idioma:** comentários de código e config do RushHour em **inglês**; conversa em **pt-BR**.
 - **IDE:** ao criar/remover arquivos por fora do VS, fazer **Reload Project**.
@@ -100,13 +104,23 @@ RushHour/
 
 ## 5. Próximo passo: Fase 2
 
-1. **EU decido o desenho Redis + Postgres** e registro no **ADR 002**. Perguntas em aberto:
-   - Se toda reserva aprovada pelo Redis ainda fizer o mesmo `UPDATE inventory` no Postgres, de forma síncrona, qual é o teto?
-   - Se o Postgres não decrementar mais um contador, o que ele grava, e dá para registrar uma reserva sem disputar uma linha?
-   - Se o Redis reiniciar no meio da venda, de onde vem o saldo, e esse valor está certo?
-2. **A IA monta o encanamento:** `RedisInventoryStore` com `InitializeAsync`/`GetAvailableAsync` prontos e `TryReserveAsync` como stub; escolha da implementação por configuração, para medir Postgres e Redis lado a lado; a infra que o desenho exigir.
-3. **EU implemento o `TryReserveAsync` no Redis** (decremento atômico condicional).
-4. **Medir** com o `load-test.sh` e comparar com o teto da Fase 1.
+1. **DECIDIDO: a garantia no banco é a chave única no número do ingresso.** O valor devolvido pelo Redis vira o número do ingresso, e a tabela `reservations` tem `PRIMARY KEY (event_id, ticket_number)`. Números diferentes não se bloqueiam no índice único, então não volta a fila do lock. Alternativa discutida e descartada: ingressos pré-criados (melhor para assentos marcados).
+2. **FEITO (IA): encanamento da Fase 2.** Tabela `reservations` no `DatabaseInitializer`; `RedisInventoryStore` com `InitializeAsync`/`GetAvailableAsync` prontos e `TryReserveAsync` como stub; seleção do backend por `INVENTORY_STORE` (padrão `Postgres`), visível no `/health`; AOF com volume no compose; resiliência com Polly (timeout + circuit breaker, valores conservadores em `appsettings.json` > `Redis:Resilience`); falha do Redis vira `503` com `Retry-After`. Validado derrubando o Redis: `503` imediato, disjuntor abriu, meio-abriu e fechou na volta.
+   - Atenção: criar evento com o Redis fora grava o evento no Postgres e responde `503` sem a chave no Redis. A recuperação do item 3 (chave inexistente) cobre esse caso.
+   - Atenção: a tabela `reservations` tem chave estrangeira para `events`, como o resto do schema. Toda inserção confere a linha do evento; se a Fase 2 medir abaixo do esperado, é um suspeito a investigar.
+3. **EU implemento** o `TryReserveAsync` no Redis (script Lua, `INSERT` no Postgres, o que fazer se o `INSERT` falhar depois do decremento) e a recuperação (de onde vem o saldo certo quando a chave do evento não existe no Redis).
+4. **Medir** com o `load-test.sh` e comparar com o teto de ~440 reservas/s da Fase 1.
+
+### Resiliência (discutido; implementado no item 2)
+
+Peças que implementam o fail closed:
+
+- **Timeout:** limite curto de espera pelo Redis. Sem ele, as requisições ficam presas num servidor que não responde e as threads/conexões da API se esgotam. É a base das outras peças.
+- **Retry:** perigoso na reserva. Se o script Lua executou mas a resposta se perdeu (timeout), tentar de novo decrementa duas vezes. Regra: só se repete com segurança o que é idempotente. Sem retry automático na reserva por enquanto.
+- **Circuit breaker** ([padrão](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker)): *fechado* (normal, conta falhas) → *aberto* (após muitas falhas seguidas, para de chamar o Redis e responde o fallback na hora, sem pagar timeout) → *meio-aberto* (após um tempo, deixa chamadas de teste passarem; se funcionarem, fecha). Sem ele, cada requisição paga o timeout inteiro antes do `503`.
+- **Fallback:** `503`, já decidido.
+- **No .NET:** [Polly](https://www.pollydocs.org/strategies/circuit-breaker.html), integrado via [`Microsoft.Extensions.Resilience`](https://learn.microsoft.com/en-us/dotnet/core/resilience/).
+- **Divisão proposta:** a configuração é encanamento (IA). Os números (quantas falhas abrem o circuito, quanto tempo fica aberto) são do usuário; se não houver preferência, começar conservador e ajustar derrubando o Redis no meio de um teste de carga.
 
 ---
 

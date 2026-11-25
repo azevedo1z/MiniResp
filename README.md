@@ -15,7 +15,18 @@ prevented by a single atomic conditional UPDATE, the relational equivalent of a 
 UPDATE inventory SET available = available - @q WHERE event_id = @id AND available >= @q RETURNING available;
 ```
 
-Redis is in the stack and reachable, but **not on the hot path yet**. It enters once the database is measured to be the bottleneck under load, not before.
+Under load, that single row is the bottleneck: every reservation waits for the previous one's lock
+and commit (measured ceiling of roughly 440 reservations/s). **Phase 2** puts Redis in front: Redis
+decides who gets a ticket, and PostgreSQL records one row per ticket, whose primary key rejects a
+ticket sold twice. If Redis cannot answer, reservations fail closed with `503` and `Retry-After`.
+The backend is chosen at startup, so both phases can be measured with the same load test:
+
+```powershell
+docker compose up -d                                  # Phase 1 (default): PostgreSQL decides
+$env:INVENTORY_STORE="Redis"; docker compose up -d    # Phase 2: Redis decides
+```
+
+`GET /health` reports which one is active (`inventoryStore`).
 
 ```
 src/RushHour.Api/

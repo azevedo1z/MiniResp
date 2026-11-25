@@ -4,10 +4,12 @@
 #   api1           -> http://localhost:8081   one instance, directly addressable
 #   api2           -> http://localhost:8082   another instance, directly addressable
 #   postgres       -> localhost:5432          durable source of truth (shared by both APIs)
-#   redis          -> localhost:6379          cache, reachable but not on the hot path yet
+#   redis          -> localhost:6379          inventory gate when INVENTORY_STORE=Redis (Phase 2)
 #
 # Because api1 and api2 now share one PostgreSQL, inventory is consistent across instances:
 # reservations through the load balancer never oversell.
+#
+# Inventory backend (default Postgres):  INVENTORY_STORE=Redis rushhour up -d
 services:
   postgres:
     image: postgres:16-alpine
@@ -27,8 +29,12 @@ services:
 
   redis:
     image: redis:7-alpine
+    # AOF: every write is logged and fsynced once per second; a crash can lose ~1s of writes.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     ports:
       - "6379:6379"
+    volumes:
+      - redis-data:/data
 
   api1:
     build:
@@ -37,6 +43,7 @@ services:
     environment:
       - ConnectionStrings__Postgres=Host=postgres;Port=5432;Database=rushhour;Username=rushhour;Password=rushhour;Maximum Pool Size=8
       - ConnectionStrings__Redis=redis:6379
+      - Inventory__Store=${INVENTORY_STORE:-Postgres}
     ports:
       - "8081:8080"
     depends_on:
@@ -52,6 +59,7 @@ services:
     environment:
       - ConnectionStrings__Postgres=Host=postgres;Port=5432;Database=rushhour;Username=rushhour;Password=rushhour;Maximum Pool Size=8
       - ConnectionStrings__Redis=redis:6379
+      - Inventory__Store=${INVENTORY_STORE:-Postgres}
     ports:
       - "8082:8080"
     depends_on:
@@ -72,3 +80,4 @@ services:
 
 volumes:
   postgres-data:
+  redis-data:

@@ -10,22 +10,30 @@ var postgresConnectionString = builder.Configuration.GetConnectionString("Postgr
     ?? throw new InvalidOperationException("Missing connection string 'Postgres'.");
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(postgresConnectionString));
 
-builder.Services.AddSingleton<IInventoryStore, PostgresInventoryStore>();
 builder.Services.AddSingleton<IEventCatalog, PostgresEventCatalog>();
 builder.Services.AddSingleton<DatabaseInitializer>();
 
-// Redis is reachable and ready to inject, but NOT on the hot path yet.
-// It enters the design once it is measured the database struggling under load, not before.
+// Redis is on the hot path only when Inventory:Store is Redis (Phase 2).
 // AbortOnConnectFail=false lets the API boot even when Redis isn't up.
+// BacklogPolicy.FailFast makes commands fail at once while disconnected, instead of queuing
+// until a timeout: with fail closed, an outage should turn into a fast 503.
 var redisConnectionString = builder.Configuration.GetConnectionString("Redis");
 if (!string.IsNullOrWhiteSpace(redisConnectionString))
 {
     var options = ConfigurationOptions.Parse(redisConnectionString);
     options.AbortOnConnectFail = false;
+    options.BacklogPolicy = BacklogPolicy.FailFast;
     builder.Services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(options));
 }
 
+var inventoryBackend = builder.Services.AddInventoryStore(builder.Configuration);
+
+builder.Services.AddExceptionHandler<InventoryUnavailableExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 await app.Services.GetRequiredService<DatabaseInitializer>().InitializeAsync();
 
@@ -40,6 +48,7 @@ app.MapGet("/health", (IServiceProvider services) =>
     {
         status = "healthy",
         instance = Environment.MachineName,
+        inventoryStore = inventoryBackend.ToString(),
         redis = redisStatus
     });
 });
