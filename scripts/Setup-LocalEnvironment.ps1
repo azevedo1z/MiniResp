@@ -6,7 +6,7 @@
 .DESCRIPTION
     1. Checks Docker (CLI, Engine and Compose v2).
     2. Checks that the host ports published by the stack are free (8080, 8081, 8082, 5432, 6379).
-    3. Checks the .NET 8 SDK (optional: only needed to run the API outside Docker).
+    3. Checks the .NET 11 SDK (optional: only needed to run the API outside Docker).
     4. Creates the "rushhour" function in the PowerShell $PROFILE: a docker compose shortcut usable from any folder.
     5. Starts the stack with "docker compose up -d --build".
 
@@ -119,14 +119,14 @@ if ($busyPorts) {
 }
 
 # -------------------------------------------------------
-# 3. .NET 8 SDK (optional)
+# 3. .NET 11 SDK (optional)
 # -------------------------------------------------------
 
-Write-Step 'Checking the .NET 8 SDK (optional)...'
+Write-Step 'Checking the .NET 11 SDK (optional)...'
 
-$hasDotnet8 = (Get-Command dotnet -ErrorAction SilentlyContinue) -and (dotnet --list-sdks | Where-Object { $_ -like '8.*' })
-if (-not $hasDotnet8) {
-    Write-Notice '.NET 8 SDK not found. The Docker stack does not need it; install it only to run the API on the host: https://dotnet.microsoft.com/download/dotnet/8.0'
+$hasDotnet11 = (Get-Command dotnet -ErrorAction SilentlyContinue) -and (dotnet --list-sdks | Where-Object { $_ -like '11.*' })
+if (-not $hasDotnet11) {
+    Write-Notice '.NET 11 SDK not found. The Docker stack does not need it; install it only to run the API on the host: https://dotnet.microsoft.com/download/dotnet/11.0'
 }
 
 # -------------------------------------------------------

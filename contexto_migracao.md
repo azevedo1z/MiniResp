@@ -58,9 +58,9 @@ O projeto serve pra praticar, na pele, os temas: **concorrência/race conditions
 
 ```
 RushHour/
-├── RushHour.slnx                  solução (.NET 8 target; SDK 10 também instalado)
+├── RushHour.slnx                  solução (target .NET 11)
 ├── docker-compose.yml             postgres + redis + api1(:8081) + api2(:8082) + nginx(:8080); pool 8 por API
-├── Dockerfile                     build multi-stage .NET 8
+├── Dockerfile                     build multi-stage .NET 11
 ├── .gitattributes                 *.sh com LF (bash quebra com CRLF)
 ├── deploy/nginx.conf              load balancer round-robin (header X-Upstream), tunado para alta concorrência
 ├── tests/requests.http            smoke tests manuais
@@ -86,7 +86,7 @@ RushHour/
 
 ## 4. Decisões e regras definidas
 
-- **Stack:** .NET 8 (target `net8.0`), ASP.NET Core Minimal API.
+- **Stack:** .NET 11 (target `net11.0`; o .NET 8 perdeu suporte em 10/11/2026), ASP.NET Core Minimal API.
 - **Acesso a dados:** **Dapper + Npgsql** com **SQL puro**, para manter o `UPDATE` atômico **visível**.
 - **Banco:** **PostgreSQL** como fonte da verdade durável, compartilhada por todas as instâncias.
 - **Modelo:** `events (id, name, capacity)` e `inventory (event_id, available CHECK >= 0)`. Separadas de propósito: na Fase 2, `inventory` é o que migra para o Redis.
