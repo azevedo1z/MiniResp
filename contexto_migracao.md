@@ -108,7 +108,13 @@ RushHour/
 2. **FEITO (IA): encanamento da Fase 2.** Tabela `reservations` no `DatabaseInitializer`; `RedisInventoryStore` com `InitializeAsync`/`GetAvailableAsync` prontos e `TryReserveAsync` como stub; seleção do backend por `INVENTORY_STORE` (padrão `Postgres`), visível no `/health`; AOF com volume no compose; resiliência com Polly (timeout + circuit breaker, valores conservadores em `appsettings.json` > `Redis:Resilience`); falha do Redis vira `503` com `Retry-After`. Validado derrubando o Redis: `503` imediato, disjuntor abriu, meio-abriu e fechou na volta.
    - Atenção: criar evento com o Redis fora grava o evento no Postgres e responde `503` sem a chave no Redis. A recuperação do item 3 (chave inexistente) cobre esse caso.
    - Atenção: a tabela `reservations` tem chave estrangeira para `events`, como o resto do schema. Toda inserção confere a linha do evento; se a Fase 2 medir abaixo do esperado, é um suspeito a investigar.
-3. **EU implemento** o `TryReserveAsync` no Redis (script Lua, `INSERT` no Postgres, o que fazer se o `INSERT` falhar depois do decremento) e a recuperação (de onde vem o saldo certo quando a chave do evento não existe no Redis).
+3. **FEITO (rodada 1): `TryReserveAsync` no Redis.** Regra ajustada: o usuário decide o desenho (a lição), a IA traduz em código (encanamento). Decisões:
+   - Script Lua faz o CAS e devolve `{status, valor}`; os ingressos vão do saldo novo até saldo novo + quantidade − 1; um único `INSERT ... generate_series`.
+   - **(A) número já vendido** (chave primária violada, Redis acima da verdade): responde `503` com `Retry-After: 1` e loga aviso. Sem nova tentativa automática.
+   - **(B) falha temporária do Postgres** depois do decremento: aceita a perda dos números (vende a menos, a direção segura), responde `503` e loga quantos se perderam. **Sem `INCRBY`**: com ingressos numerados, devolver o saldo não devolve aqueles números e causa colisões.
+   - Erros não temporários sobem como `500`, para não mascarar bugs.
+   - Validado: 50/450/`available = 0` com 50 linhas e números 0 a 49; `quantity > 1`; Redis dessincronizado gera `503` sem venda a mais; evento inexistente gera `404`.
+   - **Rodada 2 (pendente):** chave inexistente no Redis hoje vira `NotFound`; falta reconstruir o saldo a partir do Postgres quando o Redis perdeu os dados.
 4. **Medir** com o `load-test.sh` e comparar com o teto de ~440 reservas/s da Fase 1.
 
 ### Resiliência (discutido; implementado no item 2)
