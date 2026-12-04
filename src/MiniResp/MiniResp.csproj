@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <Description>An in-process RESP2 test server for .NET: fake clock, direct state access, command log, no Docker, no dependencies.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MiniResp.Tests" />
+  </ItemGroup>
+</Project>

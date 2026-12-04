@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-and-test:
+    name: Build and unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - run: dotnet build MiniResp.slnx -c Release
+      - run: dotnet test --project tests/MiniResp.Tests -c Release --no-build -f net10.0
+      - run: dotnet test --project tests/MiniResp.Tests -c Release --no-build -f net11.0
+
+  conformance:
+    name: Conformance against the reference server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: global.json
+      - run: dotnet build tests/MiniResp.Conformance -c Release
+      # Testcontainers starts redis:8.12.0-alpine on the runner's Docker.
+      - run: dotnet test --project tests/MiniResp.Conformance -c Release --no-build -f net10.0
+      - run: dotnet test --project tests/MiniResp.Conformance -c Release --no-build -f net11.0
