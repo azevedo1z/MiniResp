@@ -1,2 +1,0 @@
-# Shell scripts must keep LF: bash fails on CRLF ($'\r': command not found), even with core.autocrlf=true.
-*.sh text eol=lf
