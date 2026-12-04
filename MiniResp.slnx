@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MiniResp/MiniResp.csproj" />
+    <Project Path="src/MiniResp.StackExchangeRedis/MiniResp.StackExchangeRedis.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MiniResp.Tests/MiniResp.Tests.csproj" />
+    <Project Path="tests/MiniResp.Conformance/MiniResp.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/MiniResp.Benchmarks/MiniResp.Benchmarks.csproj" />
+  </Folder>
+</Solution>
