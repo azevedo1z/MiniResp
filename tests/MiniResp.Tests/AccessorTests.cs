@@ -244,7 +244,9 @@ public sealed class AccessorTests : FakeClockServerTest
 
         Server.StringSet(key, value);
         value[0] = 9;
-        Server.StringGet(key)![1] = 9;
+        var read = Server.StringGet(key);
+        Assert.NotNull(read);
+        read[1] = 9;
 
         Assert.Equal(expected, Server.StringGet(key));
     }
@@ -259,7 +261,9 @@ public sealed class AccessorTests : FakeClockServerTest
         Server.HashSet(key, field, value);
         field[0] = 5;
         value[0] = 9;
-        Server.HashGet(key, [1])![0] = 8;
+        var read = Server.HashGet(key, [1]);
+        Assert.NotNull(read);
+        read[0] = 8;
         Server.HashGetAll(key)[[1]][0] = 6;
 
         Assert.Equal([2], Server.HashGet(key, [1]));

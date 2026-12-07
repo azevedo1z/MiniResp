@@ -17,8 +17,8 @@ public sealed class ClientConformanceTests(ReferenceServer reference)
 
         Assert.True(await database.StringSetAsync(key, "value", TimeSpan.FromSeconds(30)));
         Assert.Equal("value", await database.StringGetAsync(key));
-        var ttl = await database.KeyTimeToLiveAsync(key);
-        Assert.InRange(ttl!.Value, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(30));
+        var ttl = Assert.NotNull(await database.KeyTimeToLiveAsync(key));
+        Assert.InRange(ttl, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(30));
         Assert.True(await database.KeyDeleteAsync(key));
         Assert.False((await database.StringGetAsync(key)).HasValue);
 
