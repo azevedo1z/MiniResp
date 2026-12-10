@@ -33,7 +33,7 @@ internal sealed class CommandDefinition
         _arityError = Encoding.ASCII.GetBytes(flags.HasFlag(CommandFlags.DiscardsTransactionWhenRejected)
             ? $"EXECABORT Transaction discarded because of: {arityMessage}"
             : $"ERR {arityMessage}");
-            
+
         _subscribedContextError = Encoding.ASCII.GetBytes(
             $"ERR Can't execute '{name}': only (P|S)SUBSCRIBE / (P|S)UNSUBSCRIBE / PING / QUIT / RESET are allowed in this context");
     }

@@ -107,7 +107,7 @@ internal static class HashCommands
 
         if (hash is { Count: 0 })
             context.Database.Remove(context[1]);
-            
+
         else if (removed > 0)
             context.Database.NotifyWatchers(context[1]);
 

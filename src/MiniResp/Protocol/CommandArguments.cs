@@ -38,7 +38,7 @@ internal sealed class CommandArguments
     {
         Count = 0;
         _dataLength = 0;
-        
+
         if (_data.Length > RetainedDataCapacity)
         {
             ArrayPool<byte>.Shared.Return(_data);

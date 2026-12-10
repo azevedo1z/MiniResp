@@ -31,7 +31,7 @@ internal sealed class InMemoryDuplexStream : Stream
     {
         var toServer = new Pipe(new PipeOptions(useSynchronizationContext: false));
         var toClient = new Pipe(new PipeOptions(useSynchronizationContext: false));
-        
+
         return (new ServerEnd(toServer.Reader, new EndOfStreamOnFailureWriter(toClient.Writer)), new InMemoryDuplexStream(toClient.Reader, toServer.Writer));
     }
 
