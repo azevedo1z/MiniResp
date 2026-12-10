@@ -204,19 +204,19 @@ toolchain.
 
     Start a server, connect, PING, dispose             Mean      Allocated
     ------------------------------------------  -----------  -------------
-    MiniResp, TCP                                  718.8 μs       13.93 KB
-    MiniResp, in-memory stream                     275.8 μs       12.97 KB
-    Garnet 2.2.14 in process, TCP               29,754.1 μs  176,038.65 KB
+    MiniResp, TCP                                  483.8 μs       13.63 KB
+    MiniResp, in-memory stream                     152.5 μs        12.7 KB
+    Garnet 2.2.14 in process, TCP               22,254.5 μs  176,035.52 KB
 
     SET then GET on an open connection                 Mean      Allocated
     ------------------------------------------  -----------  -------------
-    MiniResp, TCP                                  90.24 μs          631 B
-    MiniResp, in-memory stream                      5.95 μs          882 B
+    MiniResp, TCP                                  69.35 μs          646 B
+    MiniResp, in-memory stream                      6.04 μs          903 B
 
-The startup benchmark used `--inProcess --memory --invocationCount 64
---unrollFactor 1 --warmupCount 3 --iterationCount 20`, because a default run
-leaves thousands of closed loopback sockets in `TIME_WAIT` and exhausts the
-ephemeral ports. The command benchmark used `--inProcess --memory`.
+Both benchmarks ran with `--inProcess --memory`. The startup benchmark fixes
+its own invocation, warmup and iteration counts, because a default run leaves
+thousands of closed loopback sockets in `TIME_WAIT` and exhausts the
+ephemeral ports.
 
 The full reports, with error and standard deviation, are in
 [`benchmarks/results`](benchmarks/results).

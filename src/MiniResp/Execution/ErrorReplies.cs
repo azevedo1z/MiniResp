@@ -10,6 +10,6 @@ internal static class ErrorReplies
 
     public static ReadOnlySpan<byte> WrongType => "WRONGTYPE Operation against a key holding the wrong kind of value"u8;
 
-    public static void WriteInvalidExpireTime(CommandContext context, ReadOnlySpan<byte> commandName) =>
-        context.Reply.WriteError("ERR invalid expire time in '"u8, commandName, "' command"u8);
+    public static void WriteInvalidExpireTime(CommandContext context) =>
+        context.Reply.WriteError("ERR invalid expire time in '"u8, context.Command.Token, "' command"u8);
 }

@@ -1,6 +1,5 @@
 using System.Text;
 using MiniResp.Execution;
-using MiniResp.Protocol;
 using MiniResp.Storage;
 
 namespace MiniResp.Commands;
@@ -24,15 +23,13 @@ internal static class ExpiryCommands
         new("persist", 2, Persist),
     ];
 
-    private static void Expire(CommandContext context) => SetExpiry(context, "expire"u8, TimeUnit.Seconds, isAbsolute: false);
+    private static void Expire(CommandContext context) => SetExpiry(context, TimeUnit.Seconds, isAbsolute: false);
 
-    private static void ExpireInMilliseconds(CommandContext context) =>
-        SetExpiry(context, "pexpire"u8, TimeUnit.Milliseconds, isAbsolute: false);
+    private static void ExpireInMilliseconds(CommandContext context) => SetExpiry(context, TimeUnit.Milliseconds, isAbsolute: false);
 
-    private static void ExpireAt(CommandContext context) => SetExpiry(context, "expireat"u8, TimeUnit.Seconds, isAbsolute: true);
+    private static void ExpireAt(CommandContext context) => SetExpiry(context, TimeUnit.Seconds, isAbsolute: true);
 
-    private static void ExpireAtUnixMilliseconds(CommandContext context) =>
-        SetExpiry(context, "pexpireat"u8, TimeUnit.Milliseconds, isAbsolute: true);
+    private static void ExpireAtUnixMilliseconds(CommandContext context) => SetExpiry(context, TimeUnit.Milliseconds, isAbsolute: true);
 
     private static void Ttl(CommandContext context) =>
         WriteExpiry(context, static (entry, now) => RoundToSeconds(entry.ExpiresAt - now));
@@ -53,12 +50,12 @@ internal static class ExpiryCommands
     private static long RoundToSeconds(long milliseconds)
         => (milliseconds + (TimeSpan.MillisecondsPerSecond / 2)) / TimeSpan.MillisecondsPerSecond;
 
-    private static void SetExpiry(CommandContext context, ReadOnlySpan<byte> commandName, TimeUnit unit, bool isAbsolute)
+    private static void SetExpiry(CommandContext context, TimeUnit unit, bool isAbsolute)
     {
         if (!ExpiryCondition.TryParse(context, firstOptionIndex: 3, out var condition))
             return;
 
-        if (!TryResolveExpiresAt(context, commandName, unit, isAbsolute, out var expiresAt))
+        if (!ExpiryTime.TryResolve(context, new ExpiryOption(unit, isAbsolute, ArgumentIndex: 2), out var expiresAt))
             return;
 
         var key = context[1];
@@ -71,28 +68,6 @@ internal static class ExpiryCommands
 
         context.Database.SetExpiry(key, entry, expiresAt);
         context.Reply.WriteInteger(1);
-    }
-
-    private static bool TryResolveExpiresAt(CommandContext context, ReadOnlySpan<byte> commandName, TimeUnit unit, bool isAbsolute, out long expiresAt)
-    {
-        expiresAt = 0;
-        if (!CanonicalInteger.TryParse(context[2], out var amount))
-        {
-            context.Reply.WriteError(ErrorReplies.NotAnInteger);
-            return false;
-        }
-
-        var valid = isAbsolute
-            ? ExpiryTime.TryFromAbsolute(amount, unit, out expiresAt)
-            : ExpiryTime.TryFromRelative(amount, unit, context.Now, out expiresAt);
-
-        if (!valid)
-        {
-            ErrorReplies.WriteInvalidExpireTime(context, commandName);
-            return false;
-        }
-
-        return true;
     }
 
     private static void WriteExpiry(CommandContext context, Func<Entry, long, long> read)
@@ -113,24 +88,21 @@ internal static class ExpiryCommands
             for (var index = firstOptionIndex; index < context.ArgumentCount; index++)
             {
                 var option = context[index];
-                
-                if (Ascii.EqualsIgnoreCase(option, "NX"u8))
-                    condition = condition with { IfNoExpiry = true };
-
-                else if (Ascii.EqualsIgnoreCase(option, "XX"u8))
-                    condition = condition with { IfHasExpiry = true };
-
-                else if (Ascii.EqualsIgnoreCase(option, "GT"u8))
-                    condition = condition with { IfGreater = true };
-
-                else if (Ascii.EqualsIgnoreCase(option, "LT"u8))
-                    condition = condition with { IfLess = true };
-
-                else
+                ExpiryCondition? updated = option switch
+                {
+                    _ when Ascii.EqualsIgnoreCase(option, "NX"u8) => condition with { IfNoExpiry = true },
+                    _ when Ascii.EqualsIgnoreCase(option, "XX"u8) => condition with { IfHasExpiry = true },
+                    _ when Ascii.EqualsIgnoreCase(option, "GT"u8) => condition with { IfGreater = true },
+                    _ when Ascii.EqualsIgnoreCase(option, "LT"u8) => condition with { IfLess = true },
+                    _ => null,
+                };
+                if (updated is not { } accepted)
                 {
                     context.Reply.WriteError("ERR Unsupported option "u8, option, ReadOnlySpan<byte>.Empty);
                     return false;
                 }
+
+                condition = accepted;
             }
 
             return condition.IsCompatible(context);

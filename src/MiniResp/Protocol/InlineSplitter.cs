@@ -74,7 +74,7 @@ internal static class InlineSplitter
                 position++;
                 return IsWordEndAfterQuote(line, position);
             }
-            
+
             else
             {
                 arguments.Append(current);

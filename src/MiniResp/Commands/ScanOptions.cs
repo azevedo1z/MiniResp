@@ -6,7 +6,7 @@ using MiniResp.Text;
 
 namespace MiniResp.Commands;
 
-internal sealed record ScanOptions(int Count, int MatchIndex, int TypeIndex, bool NoValues)
+internal readonly record struct ScanOptions(int Count, int MatchIndex, int TypeIndex, bool NoValues)
 {
     /// <summary>Keys per page when no <c>COUNT</c> is given, as in the reference server; <c>MATCH</c> and <c>TYPE</c> filter the page afterwards.</summary>
     private const int DefaultCount = 10;
@@ -26,55 +26,41 @@ internal sealed record ScanOptions(int Count, int MatchIndex, int TypeIndex, boo
 
     public static bool TryParse(CommandContext context, int firstOptionIndex, bool allowType, bool allowNoValues, out ScanOptions options)
     {
-        options = new ScanOptions(DefaultCount, -1, -1, NoValues: false);
+        options = new ScanOptions(DefaultCount, MatchIndex: -1, TypeIndex: -1, NoValues: false);
         for (var index = firstOptionIndex; index < context.ArgumentCount; index++)
         {
             var option = context[index];
             var hasValue = index + 1 < context.ArgumentCount;
-            if (hasValue && Ascii.EqualsIgnoreCase(option, "COUNT"u8))
+            var rejection = ErrorReplies.Syntax;
+            ScanOptions? updated = option switch
             {
-                if (!TryParseCount(context, ++index, out var count))
-                    return false;
-
-                options = options with { Count = count };
-            }
-            
-            else if (hasValue && Ascii.EqualsIgnoreCase(option, "MATCH"u8))
-                options = options with { MatchIndex = ++index };
-
-            else if (allowType && hasValue && Ascii.EqualsIgnoreCase(option, "TYPE"u8))
-                options = options with { TypeIndex = ++index };
-
-            else if (allowNoValues && Ascii.EqualsIgnoreCase(option, "NOVALUES"u8))
-                options = options with { NoValues = true };
-
-            else
+                _ when hasValue && Ascii.EqualsIgnoreCase(option, "COUNT"u8) => options.WithCount(context[++index], ref rejection),
+                _ when hasValue && Ascii.EqualsIgnoreCase(option, "MATCH"u8) => options with { MatchIndex = ++index },
+                _ when allowType && hasValue && Ascii.EqualsIgnoreCase(option, "TYPE"u8) => options with { TypeIndex = ++index },
+                _ when allowNoValues && Ascii.EqualsIgnoreCase(option, "NOVALUES"u8) => options with { NoValues = true },
+                _ => null,
+            };
+            if (updated is not { } accepted)
             {
-                context.Reply.WriteError(ErrorReplies.Syntax);
+                context.Reply.WriteError(rejection);
                 return false;
             }
+
+            options = accepted;
         }
 
         return true;
     }
 
-    private static bool TryParseCount(CommandContext context, int index, out int count)
+    private ScanOptions? WithCount(ReadOnlySpan<byte> text, ref ReadOnlySpan<byte> rejection)
     {
-        count = 0;
-        if (!CanonicalInteger.TryParse(context[index], out var requested))
+        if (!CanonicalInteger.TryParse(text, out var requested))
         {
-            context.Reply.WriteError(ErrorReplies.NotAnInteger);
-            return false;
+            rejection = ErrorReplies.NotAnInteger;
+            return null;
         }
 
-        if (requested < 1)
-        {
-            context.Reply.WriteError(ErrorReplies.Syntax);
-            return false;
-        }
-
-        count = (int)Math.Min(requested, MaxCount);
-        return true;
+        return requested < 1 ? null : this with { Count = (int)Math.Min(requested, MaxCount) };
     }
 
     public bool MatchesPattern(CommandContext context, ReadOnlySpan<byte> name) =>
