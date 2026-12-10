@@ -34,11 +34,13 @@ internal static class ReplyComparer
 
     private static List<string>? Elements(string reply)
     {
-        if (!reply.StartsWith('*')) return null;
+        if (!reply.StartsWith('*'))
+            return null;
 
         var position = 0;
         var count = ReadHeader(reply, ref position);
-        if (count < 0) return null;
+        if (count < 0)
+            return null;
 
         var elements = new List<string>();
         for (var index = 0; index < count; index++)
@@ -61,7 +63,8 @@ internal static class ReplyComparer
         }
         else if (type == '*')
         {
-            for (var index = 0; index < length; index++) SkipValue(reply, ref position);
+            for (var index = 0; index < length; index++)
+                SkipValue(reply, ref position);
         }
     }
 

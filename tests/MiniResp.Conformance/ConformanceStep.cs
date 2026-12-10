@@ -20,7 +20,8 @@ public sealed record ConformanceStep(
 
     private static byte[] ParseWord(string word)
     {
-        if (word == "''") return [];
+        if (word == "''")
+            return [];
 
         var bytes = new List<byte>();
         for (var index = 0; index < word.Length; index++)

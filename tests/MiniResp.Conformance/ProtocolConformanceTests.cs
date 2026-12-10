@@ -76,7 +76,8 @@ public sealed class ProtocolConformanceTests(ReferenceServer reference)
     private static async Task<string> ReadRepliesUntilClosedAsync(RespConnection connection)
     {
         var replies = "";
-        while (!await connection.IsClosedByServerAsync()) replies += await connection.ReadReplyAsync();
+        while (!await connection.IsClosedByServerAsync())
+            replies += await connection.ReadReplyAsync();
 
         return replies;
     }

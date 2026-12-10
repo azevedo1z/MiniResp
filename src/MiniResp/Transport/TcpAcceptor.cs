@@ -70,19 +70,22 @@ internal sealed class TcpAcceptor : IAsyncDisposable
                 continue;
             }
 
-            NetworkStream stream;
-            try
-            {
-                socket.NoDelay = true;
-                stream = new NetworkStream(socket, ownsSocket: true);
-            }
-            catch (Exception exception) when (exception is SocketException or IOException)
-            {
-                socket.Dispose();
-                continue;
-            }
+            if (TryOpenStream(socket) is { } stream)
+                onConnection(new StreamPipe(PipeReader.Create(stream), PipeWriter.Create(stream)));
+        }
+    }
 
-            onConnection(new StreamPipe(PipeReader.Create(stream), PipeWriter.Create(stream)));
+    private static NetworkStream? TryOpenStream(Socket socket)
+    {
+        try
+        {
+            socket.NoDelay = true;
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch (Exception exception) when (exception is SocketException or IOException)
+        {
+            socket.Dispose();
+            return null;
         }
     }
 

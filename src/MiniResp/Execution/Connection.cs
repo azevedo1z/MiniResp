@@ -43,7 +43,8 @@ internal sealed class Connection(long id) : IKeyWatcher
 
     public byte[][] UnsubscribeAll()
     {
-        if (_channels is null) return [];
+        if (_channels is null)
+            return [];
 
         var channels = _channels.ToArray();
         _channels.Clear();
@@ -54,7 +55,8 @@ internal sealed class Connection(long id) : IKeyWatcher
 
     public bool TryQueue(CommandArguments arguments)
     {
-        if (_queuedCommands is null) return false;
+        if (_queuedCommands is null)
+            return false;
 
         var copy = new byte[arguments.Count][];
         for (var index = 0; index < arguments.Count; index++)

@@ -48,7 +48,8 @@ internal sealed class RespConnection(Stream stream) : IAsyncDisposable
 
     public async Task<bool> IsClosedByServerAsync()
     {
-        if (_bufferStart < _bufferEnd) return false;
+        if (_bufferStart < _bufferEnd)
+            return false;
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         return await FillAsync(timeout.Token) == 0;
@@ -80,7 +81,8 @@ internal sealed class RespConnection(Stream stream) : IAsyncDisposable
                 break;
             case '*':
                 var count = long.Parse(line.AsSpan(1));
-                for (var index = 0; index < count; index++) await ReadValueAsync();
+                for (var index = 0; index < count; index++)
+                    await ReadValueAsync();
 
                 break;
         }
@@ -93,13 +95,15 @@ internal sealed class RespConnection(Stream stream) : IAsyncDisposable
         {
             var value = await ReadByteAsync();
             line.Append((char)value);
-            if (value == '\n' && line.Length >= 2 && line[^2] == '\r') return line.ToString(0, line.Length - 2);
+            if (value == '\n' && line.Length >= 2 && line[^2] == '\r')
+                return line.ToString(0, line.Length - 2);
         }
     }
 
     private async Task ReadExactAsync(long count)
     {
-        for (long read = 0; read < count; read++) await ReadByteAsync();
+        for (long read = 0; read < count; read++)
+            await ReadByteAsync();
     }
 
     private async ValueTask<byte> ReadByteAsync()

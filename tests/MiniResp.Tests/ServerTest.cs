@@ -23,9 +23,11 @@ public abstract class ServerTest : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        if (_client is not null) await _client.DisposeAsync();
+        if (_client is not null)
+            await _client.DisposeAsync();
 
-        if (_server is not null) await _server.DisposeAsync();
+        if (_server is not null)
+            await _server.DisposeAsync();
 
         GC.SuppressFinalize(this);
     }

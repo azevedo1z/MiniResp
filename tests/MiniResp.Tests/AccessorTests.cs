@@ -90,15 +90,21 @@ public sealed class AccessorTests : FakeClockServerTest
     }
 
     [Fact]
-    public void Set_ttl_of_null_removes_the_expiry()
+    public void Remove_ttl_keeps_the_key_without_expiry()
     {
         Server.StringSet("k", "v");
         Server.SetTtl("k", TimeSpan.FromSeconds(10));
 
-        Assert.True(Server.SetTtl("k", null));
+        Assert.True(Server.RemoveTtl("k"));
 
         Assert.Null(Server.GetTtl("k"));
         Assert.True(Server.Exists("k"));
+    }
+
+    [Fact]
+    public void Remove_ttl_of_a_missing_key_returns_false()
+    {
+        Assert.False(Server.RemoveTtl("missing"));
     }
 
     [Fact]
