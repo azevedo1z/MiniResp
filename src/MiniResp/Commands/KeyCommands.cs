@@ -143,7 +143,7 @@ internal static class KeyCommands
         var valid = context.ArgumentCount == 1
             || (context.ArgumentCount == 2
                 && (Ascii.EqualsIgnoreCase(context[1], "ASYNC"u8) || Ascii.EqualsIgnoreCase(context[1], "SYNC"u8)));
-                
+
         if (!valid)
             context.Reply.WriteError(ErrorReplies.Syntax);
 

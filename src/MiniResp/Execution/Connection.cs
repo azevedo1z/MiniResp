@@ -71,7 +71,7 @@ internal sealed class Connection(long id) : IKeyWatcher
     public IReadOnlyList<byte[][]> EndTransaction()
     {
         UnwatchAll();
-        
+
         var queued = _queuedCommands ?? [];
         _queuedCommands = null;
         TransactionRejected = false;
