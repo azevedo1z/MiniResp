@@ -34,6 +34,9 @@ internal sealed class Database
         return entry;
     }
 
+    /// <summary>Removes <paramref name="key"/> when its expiry has passed, notifying its watchers, as any read would.</summary>
+    public void PurgeIfExpired(ReadOnlySpan<byte> key) => FindLive(key);
+
     public void Set(ReadOnlySpan<byte> key, object value, long expiresAt)
     {
         NotifyWatchers(key);

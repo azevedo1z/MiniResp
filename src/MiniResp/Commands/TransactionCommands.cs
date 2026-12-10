@@ -60,7 +60,7 @@ internal static class TransactionCommands
     private static bool HasWatchedKeyChanged(Connection connection)
     {
         foreach (var (database, key) in connection.WatchedKeys)
-            database.FindLive(key);
+            database.PurgeIfExpired(key);
 
         return connection.WatchedKeyChanged;
     }
@@ -87,7 +87,7 @@ internal static class TransactionCommands
 
         for (var index = 1; index < context.ArgumentCount; index++)
         {
-            context.Database.FindLive(context[index]);
+            context.Database.PurgeIfExpired(context[index]);
             context.Connection.Watch(context.Database, context[index]);
         }
 

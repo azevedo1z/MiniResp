@@ -1,6 +1,5 @@
 using System.Text;
 using MiniResp.Execution;
-using MiniResp.Protocol;
 using MiniResp.Storage;
 
 namespace MiniResp.Commands;
@@ -134,7 +133,7 @@ internal static class StringCommands
     {
         if (options.Expiry is { } expiry)
         {
-            if (!TryParsePositiveExpiry(context, expiry, "getex"u8, out var expiresAt))
+            if (!ExpiryTime.TryResolvePositive(context, expiry, out var expiresAt))
                 return false;
 
             context.Database.SetExpiry(context[1], entry, expiresAt);
@@ -200,52 +199,40 @@ internal static class StringCommands
     {
         expiresAt = Entry.NoExpiry;
         return options.Expiry is not { } expiry
-            || TryParsePositiveExpiry(context, expiry, "set"u8, out expiresAt);
+            || ExpiryTime.TryResolvePositive(context, expiry, out expiresAt);
     }
 
-    private static void SetWithSeconds(CommandContext context) => SetWithTimeToLive(context, TimeUnit.Seconds, "setex"u8);
+    private static void SetWithSeconds(CommandContext context) => SetWithTimeToLive(context, TimeUnit.Seconds);
 
-    private static void SetWithMilliseconds(CommandContext context) => SetWithTimeToLive(context, TimeUnit.Milliseconds, "psetex"u8);
+    private static void SetWithMilliseconds(CommandContext context) => SetWithTimeToLive(context, TimeUnit.Milliseconds);
 
-    private static void SetWithTimeToLive(CommandContext context, TimeUnit unit, ReadOnlySpan<byte> commandName)
+    private static void SetWithTimeToLive(CommandContext context, TimeUnit unit)
     {
-        if (TryParsePositiveExpiry(context, new ExpiryOption(unit, IsAbsolute: false, ArgumentIndex: 2), commandName, out var expiresAt))
+        if (ExpiryTime.TryResolvePositive(context, new ExpiryOption(unit, IsAbsolute: false, ArgumentIndex: 2), out var expiresAt))
         {
             context.Database.Set(context[1], context.Arguments.ToArray(3), expiresAt);
             context.Reply.WriteOk();
         }
     }
 
-    private static bool TryParsePositiveExpiry(CommandContext context, ExpiryOption expiry, ReadOnlySpan<byte> commandName, out long expiresAt)
+    /// <summary>
+    /// Stores <paramref name="value"/> at the command's key, keeping the expiry of <paramref name="entry"/>, the key's live
+    /// entry if any.
+    /// </summary>
+    internal static void StoreKeepingExpiry(CommandContext context, Entry? entry, byte[] value)
     {
-        expiresAt = Entry.NoExpiry;
-        if (!CanonicalInteger.TryParse(context[expiry.ArgumentIndex], out var amount))
-        {
-            context.Reply.WriteError(ErrorReplies.NotAnInteger);
-            return false;
-        }
-
-        var valid = amount > 0 && (expiry.IsAbsolute
-            ? ExpiryTime.TryFromAbsolute(amount, expiry.Unit, out expiresAt)
-            : ExpiryTime.TryFromRelative(amount, expiry.Unit, context.Now, out expiresAt));
-            
-        if (!valid)
-            ErrorReplies.WriteInvalidExpireTime(context, commandName);
-
-        return valid;
-    }
-
-    internal static void StoreKeepingExpiry(CommandContext context, byte[] value)
-    {
-        if (context.Database.FindLive(context[1]) is { } entry)
+        if (entry is not null)
             context.Database.ReplaceValue(context[1], entry, value);
         else
             context.Database.Set(context[1], value, Entry.NoExpiry);
     }
 
-    internal static bool TryFindString(CommandContext context, ReadOnlySpan<byte> key, out byte[]? value)
+    internal static bool TryFindString(CommandContext context, ReadOnlySpan<byte> key, out byte[]? value) =>
+        TryFindString(context, key, out _, out value);
+
+    internal static bool TryFindString(CommandContext context, ReadOnlySpan<byte> key, out Entry? entry, out byte[]? value)
     {
-        var entry = context.Database.FindLive(key);
+        entry = context.Database.FindLive(key);
         value = entry?.Value as byte[];
         if (entry is not null && value is null)
         {
@@ -268,13 +255,9 @@ internal static class StringCommands
             for (var index = 2; index < context.ArgumentCount; index++)
             {
                 var option = context[index];
-                var hasArgument = index + 1 < context.ArgumentCount;
                 var accepted = option switch
                 {
-                    _ when Ascii.EqualsIgnoreCase(option, "EX"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Seconds, IsAbsolute: false, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "PX"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Milliseconds, IsAbsolute: false, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "EXAT"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Seconds, IsAbsolute: true, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "PXAT"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Milliseconds, IsAbsolute: true, ++index)),
+                    _ when ExpiryOption.TryRead(context, ref index, out var expiry) => options.TrySetExpiry(expiry),
                     _ when Ascii.EqualsIgnoreCase(option, "PERSIST"u8) => options.TrySetPersist(),
                     _ => false,
                 };
@@ -314,11 +297,6 @@ internal static class StringCommands
         IfExists,
     }
 
-    private readonly record struct ExpiryOption(TimeUnit Unit, bool IsAbsolute, int ArgumentIndex)
-    {
-        public bool IsSameKind(ExpiryOption other) => Unit == other.Unit && IsAbsolute == other.IsAbsolute;
-    }
-
     private struct SetOptions
     {
         public SetCondition Condition { get; private set; }
@@ -335,17 +313,13 @@ internal static class StringCommands
             for (var index = 3; index < context.ArgumentCount; index++)
             {
                 var option = context[index];
-                var hasArgument = index + 1 < context.ArgumentCount;
                 var accepted = option switch
                 {
                     _ when Ascii.EqualsIgnoreCase(option, "NX"u8) => options.TrySetCondition(SetCondition.IfMissing),
                     _ when Ascii.EqualsIgnoreCase(option, "XX"u8) => options.TrySetCondition(SetCondition.IfExists),
                     _ when Ascii.EqualsIgnoreCase(option, "GET"u8) => options.SetReturnPrevious(),
                     _ when Ascii.EqualsIgnoreCase(option, "KEEPTTL"u8) => options.TrySetKeepTtl(),
-                    _ when Ascii.EqualsIgnoreCase(option, "EX"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Seconds, false, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "PX"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Milliseconds, false, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "EXAT"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Seconds, true, ++index)),
-                    _ when Ascii.EqualsIgnoreCase(option, "PXAT"u8) => hasArgument && options.TrySetExpiry(new(TimeUnit.Milliseconds, true, ++index)),
+                    _ when ExpiryOption.TryRead(context, ref index, out var expiry) => options.TrySetExpiry(expiry),
                     _ => false,
                 };
                 if (!accepted)
