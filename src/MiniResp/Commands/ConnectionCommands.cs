@@ -93,7 +93,7 @@ internal static class ConnectionCommands
     {
         if (!TryParseProtocol(context, out var protocol))
             return;
-            
+
         if (!TryParseHelloOptions(context, out var userIndex, out var nameIndex))
             return;
 
@@ -137,26 +137,31 @@ internal static class ConnectionCommands
     {
         userIndex = -1;
         nameIndex = -1;
-        for (var index = 2; index < context.ArgumentCount;)
+        for (var index = 2; index < context.ArgumentCount; index++)
         {
+            var option = context[index];
             var remaining = context.ArgumentCount - index - 1;
-            if (remaining >= 2 && Ascii.EqualsIgnoreCase(context[index], "AUTH"u8))
+            var accepted = option switch
             {
-                userIndex = index + 1;
-                index += 3;
-            }
-            else if (remaining >= 1 && Ascii.EqualsIgnoreCase(context[index], "SETNAME"u8))
+                _ when remaining >= 2 && Ascii.EqualsIgnoreCase(option, "AUTH"u8) => SkipValues(ref index, 2, out userIndex),
+                _ when remaining >= 1 && Ascii.EqualsIgnoreCase(option, "SETNAME"u8) => SkipValues(ref index, 1, out nameIndex),
+                _ => false,
+            };
+            if (!accepted)
             {
-                nameIndex = index + 1;
-                index += 2;
-            }
-            else
-            {
-                context.Reply.WriteError("ERR Syntax error in HELLO option '"u8, context[index], "'"u8);
+                context.Reply.WriteError("ERR Syntax error in HELLO option '"u8, option, "'"u8);
                 return false;
             }
         }
 
+        return true;
+    }
+
+    /// <summary>Moves <paramref name="index"/> past an option's values, gives the index of the first one and accepts the option.</summary>
+    private static bool SkipValues(ref int index, int valueCount, out int firstValueIndex)
+    {
+        firstValueIndex = index + 1;
+        index += valueCount;
         return true;
     }
 

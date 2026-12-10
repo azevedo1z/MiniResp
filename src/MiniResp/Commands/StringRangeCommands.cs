@@ -17,7 +17,7 @@ internal static class StringRangeCommands
 
     private static void Append(CommandContext context)
     {
-        if (!StringCommands.TryFindString(context, context[1], out var current))
+        if (!StringCommands.TryFindString(context, context[1], out var entry, out var current))
             return;
 
         var suffix = context[2];
@@ -31,7 +31,7 @@ internal static class StringRangeCommands
         var combined = new byte[currentLength + suffix.Length];
         current?.CopyTo(combined, 0);
         suffix.CopyTo(combined.AsSpan(currentLength));
-        StringCommands.StoreKeepingExpiry(context, combined);
+        StringCommands.StoreKeepingExpiry(context, entry, combined);
         context.Reply.WriteInteger(combined.Length);
     }
 
@@ -83,7 +83,7 @@ internal static class StringRangeCommands
             return;
         }
 
-        if (!StringCommands.TryFindString(context, context[1], out var current))
+        if (!StringCommands.TryFindString(context, context[1], out var entry, out var current))
             return;
 
         var patch = context[3];
@@ -100,7 +100,7 @@ internal static class StringRangeCommands
         }
 
         var result = Overwrite(current, offset, patch);
-        StringCommands.StoreKeepingExpiry(context, result);
+        StringCommands.StoreKeepingExpiry(context, entry, result);
         context.Reply.WriteInteger(result.Length);
     }
 
@@ -109,7 +109,7 @@ internal static class StringRangeCommands
         var result = new byte[Math.Max(current?.Length ?? 0, offset + patch.Length)];
         current?.CopyTo(result, 0);
         patch.CopyTo(result.AsSpan((int)offset));
-        
+
         return result;
     }
 }
