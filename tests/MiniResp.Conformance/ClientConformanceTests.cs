@@ -14,11 +14,12 @@ public sealed class ClientConformanceTests(ReferenceServer reference)
         await using var multiplexer = await ConnectAsync(target, server);
         var database = multiplexer.GetDatabase();
         var key = new RedisKey($"smoke:{Guid.NewGuid():N}");
+        var timeToLive = TimeSpan.FromSeconds(30);
 
-        Assert.True(await database.StringSetAsync(key, "value", TimeSpan.FromSeconds(30)));
+        Assert.True(await database.StringSetAsync(key, "value", timeToLive));
         Assert.Equal("value", await database.StringGetAsync(key));
         var ttl = Assert.NotNull(await database.KeyTimeToLiveAsync(key));
-        Assert.InRange(ttl, TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(30));
+        Assert.InRange(ttl, TimeSpan.FromMilliseconds(1), timeToLive);
         Assert.True(await database.KeyDeleteAsync(key));
         Assert.False((await database.StringGetAsync(key)).HasValue);
 

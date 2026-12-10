@@ -39,7 +39,7 @@ public sealed class RawConformanceTests(ReferenceServer reference)
                 var actual = replyIndex == 0 ? await toMiniResp.SendAsync(step.Arguments) : await toMiniResp.ReadReplyAsync();
                 if (!ReplyComparer.AreEquivalent(expected, actual, step.Comparison))
                 {
-                    mismatches.Add($"{step.Text}\n    reference: {ToPrintableExcerpt(expected)}\n    miniresp:  {ToPrintableExcerpt(actual)}");
+                    mismatches.Add($"{step.Text}{DescribeDeviation(step)}\n    reference: {ToPrintableExcerpt(expected)}\n    miniresp:  {ToPrintableExcerpt(actual)}");
                 }
             }
         }
@@ -47,10 +47,13 @@ public sealed class RawConformanceTests(ReferenceServer reference)
         Assert.True(mismatches.Count == 0, $"Case '{caseName}' differs:\n  " + string.Join("\n  ", mismatches));
     }
 
-    private static string ToPrintableExcerpt(string replyIndex)
+    private static string DescribeDeviation(ConformanceStep step) =>
+        step.Deviation is null ? string.Empty : $" (compared as {step.Comparison}: {step.Deviation})";
+
+    private static string ToPrintableExcerpt(string reply)
     {
         var text = new StringBuilder();
-        foreach (var character in replyIndex)
+        foreach (var character in reply)
         {
             text.Append(character switch
             {
