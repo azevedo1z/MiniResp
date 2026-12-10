@@ -102,7 +102,7 @@ internal static class ServerCommands
     {
         var matches = FindRequestedParameters(context);
         context.Reply.WriteArrayHeader(matches.Count * 2);
-        
+
         foreach (var (name, parameter) in matches)
         {
             context.Reply.WriteBulkString(name);

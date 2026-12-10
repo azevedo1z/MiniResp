@@ -183,7 +183,7 @@ internal sealed class Engine
     private CommandLogEntry CreateLogEntry(CommandContext context)
     {
         var arguments = new byte[context.ArgumentCount - 1][];
-        
+
         for (var index = 1; index < context.ArgumentCount; index++)
             arguments[index - 1] = context.Arguments.ToArray(index);
 

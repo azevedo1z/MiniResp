@@ -42,7 +42,7 @@ internal static class CounterCommands
 
     private static void Increment(CommandContext context, long increment)
     {
-        if (!StringCommands.TryFindString(context, context[1], out var current))
+        if (!StringCommands.TryFindString(context, context[1], out var entry, out var current))
             return;
 
         long value = 0;
@@ -58,13 +58,13 @@ internal static class CounterCommands
             return;
         }
 
-        StringCommands.StoreKeepingExpiry(context, CheckedIncrement.Format(result));
+        StringCommands.StoreKeepingExpiry(context, entry, CheckedIncrement.Format(result));
         context.Reply.WriteInteger(result);
     }
 
     private static void IncrementByFloat(CommandContext context)
     {
-        if (!StringCommands.TryFindString(context, context[1], out var current))
+        if (!StringCommands.TryFindString(context, context[1], out var entry, out var current))
             return;
 
         var value = ExtendedValue.Zero;
@@ -82,7 +82,7 @@ internal static class CounterCommands
         }
 
         var text = LongDouble.Format(sum);
-        StringCommands.StoreKeepingExpiry(context, text);
+        StringCommands.StoreKeepingExpiry(context, entry, text);
         context.Reply.WriteBulkString(text);
     }
 }

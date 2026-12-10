@@ -41,11 +41,17 @@ internal sealed class TcpAcceptor : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _stop.CancelAsync().ConfigureAwait(false);
-        _listener.Dispose();
-        
-        await _acceptLoop.ConfigureAwait(false);
-        _stop.Dispose();
+        try
+        {
+            await _stop.CancelAsync().ConfigureAwait(false);
+            _listener.Dispose();
+
+            await _acceptLoop.ConfigureAwait(false);
+        }
+        finally
+        {
+            _stop.Dispose();
+        }
     }
 
     private async Task AcceptLoopAsync(Action<IDuplexPipe> onConnection)
@@ -60,7 +66,7 @@ internal sealed class TcpAcceptor : IAsyncDisposable
             catch (Exception exception) when (exception is OperationCanceledException
                                                 or ObjectDisposedException
                                                 or SocketException
-                                                &&  _stop.IsCancellationRequested)
+                                                && _stop.IsCancellationRequested)
             {
                 return;
             }

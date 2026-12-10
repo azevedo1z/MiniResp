@@ -17,7 +17,7 @@ internal static class CheckedIncrement
     {
         Span<byte> digits = stackalloc byte[20];
         value.TryFormat(digits, out var length, format: default, CultureInfo.InvariantCulture);
-        
+
         return digits[..length].ToArray();
     }
 }

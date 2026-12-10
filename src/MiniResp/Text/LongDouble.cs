@@ -139,12 +139,16 @@ internal static class LongDouble
                 digitCount++;
                 fractionDigits += seenPoint ? 1 : 0;
             }
-            
+
             else
                 break;
         }
 
-        if (digitCount == 0 || !TryReadExponent(text, ref position, (byte)'e', out var exponent) || position != text.Length)
+        if (digitCount == 0)
+            return false;
+
+        var exponent = ReadOptionalExponent(text, ref position, (byte)'e');
+        if (position != text.Length)
             return false;
 
         var scale = exponent - fractionDigits;
@@ -189,7 +193,11 @@ internal static class LongDouble
                 break;
         }
 
-        if (digitCount == 0 || !TryReadExponent(text, ref position, (byte)'p', out var exponent) || position != text.Length)
+        if (digitCount == 0)
+            return false;
+
+        var exponent = ReadOptionalExponent(text, ref position, (byte)'p');
+        if (position != text.Length)
             return false;
 
         binaryScale += exponent;
@@ -210,11 +218,14 @@ internal static class LongDouble
 
     private static bool IsInRange(ExtendedValue value) => value.IsFinite && value.Mantissa != 0;
 
-    private static bool TryReadExponent(ReadOnlySpan<byte> text, ref int position, byte marker, out long exponent)
+    /// <summary>
+    /// Reads the exponent that follows <paramref name="marker"/>, or returns zero when there is none; a marker with no
+    /// digits is left unread, so the caller sees it as trailing text.
+    /// </summary>
+    private static long ReadOptionalExponent(ReadOnlySpan<byte> text, ref int position, byte marker)
     {
-        exponent = 0;
         if (position == text.Length || (text[position] | AsciiLowercaseBit) != marker)
-            return true;
+            return 0;
 
         var start = position + 1;
         var negative = start < text.Length && text[start] == (byte)'-';
@@ -222,6 +233,7 @@ internal static class LongDouble
         if (start < text.Length && text[start] is (byte)'-' or (byte)'+')
             start++;
 
+        long exponent = 0;
         var end = start;
         while (end < text.Length && char.IsAsciiDigit((char)text[end]))
         {
@@ -230,15 +242,11 @@ internal static class LongDouble
         }
 
         if (end == start)
-        {
-            exponent = 0;
-            return true;
-        }
+            return 0;
 
-        exponent = negative ? -exponent : exponent;
         position = end;
-        
-        return true;
+
+        return negative ? -exponent : exponent;
     }
 
     private static ExtendedValue Round(BigInteger numerator, BigInteger denominator, bool negative)
