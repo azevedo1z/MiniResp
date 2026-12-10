@@ -16,7 +16,8 @@ public sealed partial class ScanCommandTests : FakeClockServerTest
     public async Task Full_iteration_with_a_small_count_visits_every_key_once()
     {
         var expected = Enumerable.Range(0, 50).Select(index => $"key:{index}").ToHashSet();
-        foreach (var key in expected) Server.StringSet(key, "v");
+        foreach (var key in expected)
+            Server.StringSet(key, "v");
 
         var (seen, calls) = await ScanAllAsync("COUNT 7");
 
@@ -27,10 +28,12 @@ public sealed partial class ScanCommandTests : FakeClockServerTest
     [Fact]
     public async Task Key_present_during_the_whole_iteration_is_returned_even_when_others_are_deleted()
     {
-        for (var index = 0; index < 20; index++) Server.StringSet($"key:{index}", "v");
+        for (var index = 0; index < 20; index++)
+            Server.StringSet($"key:{index}", "v");
 
         var first = await SendAsync("SCAN 0 COUNT 5");
-        for (var index = 0; index < 10; index++) Server.Delete($"key:{index}");
+        for (var index = 0; index < 10; index++)
+            Server.Delete($"key:{index}");
 
         var (rest, _) = await ScanAllAsync("COUNT 5", Cursor(first));
 

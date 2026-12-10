@@ -25,7 +25,8 @@ public sealed class ReferenceServer : IAsyncLifetime
         await using (var admin = await RespConnection.ConnectAsync(EndPoint))
         {
             var reply = await admin.SendAsync("FLUSHALL");
-            if (reply != "+OK\r\n") throw new InvalidOperationException($"FLUSHALL failed on the reference server: {reply}");
+            if (reply != "+OK\r\n")
+                throw new InvalidOperationException($"FLUSHALL failed on the reference server: {reply}");
         }
 
         return await RespConnection.ConnectAsync(EndPoint);

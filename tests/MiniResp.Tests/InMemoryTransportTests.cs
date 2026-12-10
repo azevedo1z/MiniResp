@@ -59,7 +59,8 @@ public sealed class InMemoryTransportTests
     {
         var server = await MiniRespServer.StartAsync();
         var stream = server.ConnectInMemory();
-        await using (var client = new RespConnection(stream)) await client.SendAsync("PING");
+        await using (var client = new RespConnection(stream))
+            await client.SendAsync("PING");
 
         await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }

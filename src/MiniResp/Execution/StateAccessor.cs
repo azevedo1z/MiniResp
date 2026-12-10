@@ -8,7 +8,8 @@ internal sealed class StateAccessor(Engine engine)
 {
     public void SetString(int databaseIndex, byte[] key, byte[] value)
     {
-        using (engine.EnterAccessorScope()) GetDatabase(databaseIndex).Set(key, value, Entry.NoExpiry);
+        using (engine.EnterAccessorScope())
+            GetDatabase(databaseIndex).Set(key, value, Entry.NoExpiry);
     }
 
     public byte[]? GetString(int databaseIndex, byte[] key)
@@ -36,7 +37,8 @@ internal sealed class StateAccessor(Engine engine)
 
     public byte[]? HashGet(int databaseIndex, byte[] key, byte[] field)
     {
-        using (engine.EnterAccessorScope()) return FindHash(databaseIndex, key)?.Get(field)?.ToArray();
+        using (engine.EnterAccessorScope())
+            return FindHash(databaseIndex, key)?.Get(field)?.ToArray();
     }
 
     public KeyValuePair<byte[], byte[]>[] HashGetAll(int databaseIndex, byte[] key)
@@ -51,12 +53,14 @@ internal sealed class StateAccessor(Engine engine)
 
     public bool Exists(int databaseIndex, byte[] key)
     {
-        using (engine.EnterAccessorScope()) return GetDatabase(databaseIndex).FindLive(key) is not null;
+        using (engine.EnterAccessorScope())
+            return GetDatabase(databaseIndex).FindLive(key) is not null;
     }
 
     public bool Delete(int databaseIndex, byte[] key)
     {
-        using (engine.EnterAccessorScope()) return GetDatabase(databaseIndex).Remove(key);
+        using (engine.EnterAccessorScope())
+            return GetDatabase(databaseIndex).Remove(key);
     }
 
     public List<byte[]> Keys(int databaseIndex, byte[] pattern)
@@ -115,7 +119,8 @@ internal sealed class StateAccessor(Engine engine)
 
     public void FlushAll()
     {
-        using (engine.EnterAccessorScope()) engine.FlushAll();
+        using (engine.EnterAccessorScope())
+            engine.FlushAll();
     }
 
     private Database GetDatabase(int databaseIndex)

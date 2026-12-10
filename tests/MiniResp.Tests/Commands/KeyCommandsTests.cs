@@ -208,7 +208,8 @@ public sealed class KeyCommandsTests : FakeClockServerTest
     private static async Task<List<string>> RandomKeySequenceAsync(int seed)
     {
         await using var server = await MiniRespServer.StartAsync(new MiniRespOptions { RandomSeed = seed });
-        for (var index = 0; index < 20; index++) server.StringSet($"key:{index}", "v");
+        for (var index = 0; index < 20; index++)
+            server.StringSet($"key:{index}", "v");
 
         await using var client = new RespConnection(server.ConnectInMemory());
         var keys = new List<string>();

@@ -180,7 +180,8 @@ internal sealed class Database
             .Take(count + 1)
             .ToList();
 
-        if (batch.Count <= count) return (batch, 0);
+        if (batch.Count <= count)
+            return (batch, 0);
 
         batch.RemoveAt(count);
         return (batch, batch[^1].Value.Sequence);
@@ -189,7 +190,8 @@ internal sealed class Database
     public void Clear()
     {
         foreach (var key in _watchers.Keys)
-            if (_entries.ContainsKey(key)) NotifyWatchers(key);
+            if (_entries.ContainsKey(key))
+                NotifyWatchers(key);
 
         _entries.Clear();
     }

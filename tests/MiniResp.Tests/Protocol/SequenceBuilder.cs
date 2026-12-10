@@ -9,11 +9,13 @@ internal static class SequenceBuilder
 
     public static ReadOnlySequence<byte> FromSegments(params byte[][] segments)
     {
-        if (segments.Length == 0) return ReadOnlySequence<byte>.Empty;
+        if (segments.Length == 0)
+            return ReadOnlySequence<byte>.Empty;
 
         var first = new Segment(segments[0], 0);
         var last = first;
-        foreach (var bytes in segments.Skip(1)) last = last.Append(bytes);
+        foreach (var bytes in segments.Skip(1))
+            last = last.Append(bytes);
 
         return new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length);
     }

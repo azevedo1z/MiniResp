@@ -81,7 +81,8 @@ public sealed class ServerLifetimeTests
         var server = await MiniRespServer.StartAsync();
         server.StringSet("big", new string('x', 4 * 1024 * 1024));
         await using var client = await RespConnection.ConnectAsync(server.EndPoint);
-        for (var request = 0; request < 8; request++) await client.WriteAsync("GET big\r\n");
+        for (var request = 0; request < 8; request++)
+            await client.WriteAsync("GET big\r\n");
 
         await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
@@ -97,7 +98,8 @@ public sealed class ServerLifetimeTests
             socket.LingerState = new LingerOption(true, 0);
         }
 
-        await using (var client = await RespConnection.ConnectAsync(server.EndPoint)) Assert.Equal("+PONG\r\n", await client.SendAsync("PING"));
+        await using (var client = await RespConnection.ConnectAsync(server.EndPoint))
+            Assert.Equal("+PONG\r\n", await client.SendAsync("PING"));
 
         await server.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }

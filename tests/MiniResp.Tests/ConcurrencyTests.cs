@@ -17,17 +17,20 @@ public sealed class ConcurrencyTests
         var increments = clients.Select(client => IncrementRepeatedlyAsync(client));
         var accessorWrites = Task.Run(() =>
         {
-            for (var index = 0; index < AccessorWriteCount; index++) server.HashSet("h", $"f{index}", "v");
+            for (var index = 0; index < AccessorWriteCount; index++)
+                server.HashSet("h", $"f{index}", "v");
         }, TestContext.Current.CancellationToken);
         await Task.WhenAll(increments.Append(accessorWrites));
 
         Assert.Equal($"{ConnectionCount * IncrementsPerConnection}", server.StringGet("n"));
         Assert.Equal(AccessorWriteCount, server.HashGetAll("h").Count);
-        foreach (var client in clients) await client.DisposeAsync();
+        foreach (var client in clients)
+            await client.DisposeAsync();
     }
 
     private static async Task IncrementRepeatedlyAsync(RespConnection client)
     {
-        for (var index = 0; index < IncrementsPerConnection; index++) await client.SendAsync("INCR", "n");
+        for (var index = 0; index < IncrementsPerConnection; index++)
+            await client.SendAsync("INCR", "n");
     }
 }
