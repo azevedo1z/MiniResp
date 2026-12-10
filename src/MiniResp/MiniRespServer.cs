@@ -17,7 +17,8 @@ public sealed partial class MiniRespServer : IAsyncDisposable
     private readonly ConcurrentDictionary<Task, byte> _connectionTasks = new();
     private readonly TcpAcceptor _acceptor;
     private readonly StateAccessor _state;
-    private int _disposed;
+    private readonly Lock _lifetime = new();
+    private bool _disposed;
 
     private MiniRespServer(MiniRespOptions options)
     {
@@ -56,23 +57,40 @@ public sealed partial class MiniRespServer : IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The server was disposed.</exception>
     public Stream ConnectInMemory()
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
-        var (serverEnd, clientEnd) = InMemoryDuplexStream.CreatePair();
-        Serve(serverEnd);
+        lock (_lifetime)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var (serverEnd, clientEnd) = InMemoryDuplexStream.CreatePair();
+            Serve(serverEnd);
 
-        return clientEnd;
+            return clientEnd;
+        }
     }
 
-    /// <summary>Stops listening, closes every connection and waits for them to finish.</summary>
+    /// <summary>
+    /// Stops listening, closes every connection and waits for them to finish. A connection that failed with an
+    /// unexpected exception rethrows it here, so a server fault fails the test instead of passing unnoticed.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 1)
-            return;
+        lock (_lifetime)
+        {
+            if (_disposed)
+                return;
 
-        await _shutdown.CancelAsync().ConfigureAwait(false);
-        await _acceptor.DisposeAsync().ConfigureAwait(false);
-        await Task.WhenAll(_connectionTasks.Keys).ConfigureAwait(false);
-        _shutdown.Dispose();
+            _disposed = true;
+        }
+
+        try
+        {
+            await _shutdown.CancelAsync().ConfigureAwait(false);
+            await _acceptor.DisposeAsync().ConfigureAwait(false);
+            await Task.WhenAll(_connectionTasks.Keys).ConfigureAwait(false);
+        }
+        finally
+        {
+            _shutdown.Dispose();
+        }
     }
 
     private void Serve(IDuplexPipe transport)
@@ -92,5 +110,4 @@ public sealed partial class MiniRespServer : IAsyncDisposable
             TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.OnlyOnRanToCompletion,
             TaskScheduler.Default);
     }
-
 }
