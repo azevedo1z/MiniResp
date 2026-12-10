@@ -213,10 +213,10 @@ toolchain.
     MiniResp, TCP                                  90.24 μs          631 B
     MiniResp, in-memory stream                      5.95 μs          882 B
 
-The startup benchmark used `--inProcess --memory --invocationCount 64
---unrollFactor 1 --warmupCount 3 --iterationCount 20`, because a default run
-leaves thousands of closed loopback sockets in `TIME_WAIT` and exhausts the
-ephemeral ports. The command benchmark used `--inProcess --memory`.
+Both benchmarks ran with `--inProcess --memory`. The startup benchmark fixes
+its own invocation, warmup and iteration counts, because a default run leaves
+thousands of closed loopback sockets in `TIME_WAIT` and exhausts the
+ephemeral ports.
 
 The full reports, with error and standard deviation, are in
 [`benchmarks/results`](benchmarks/results).
