@@ -33,10 +33,14 @@ jobs:
           path: artifacts/*
 
   publish:
-    # A separate job, so the key is never in the environment of the build and test steps above.
+    # A separate job, so only this job can request an OIDC token and the build and test steps above never see the key.
+    # Uses nuget.org trusted publishing: the policy on nuget.org names this repository and release.yml, and
+    # NuGet/login exchanges the OIDC token for an API key valid for one hour. No key is stored in the repository.
     name: Publish to NuGet
     needs: pack
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
     steps:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
@@ -45,13 +49,12 @@ jobs:
         with:
           name: packages
           path: artifacts
+      - name: NuGet login
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
       - name: Push to NuGet
         env:
-          # Added by the repository owner; without it the packages stay attached to the run as the 'packages' artifact.
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "NUGET_API_KEY is not set; packages are attached to this run as the 'packages' artifact."
-            exit 0
-          fi
-          dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
